@@ -85,3 +85,41 @@ film does not give you rights in it.
 - OpenCV (DIS optical flow), PyTorch, FFmpeg
 
 Code in this repository: MIT licence.
+
+---
+
+# Version 2: colours that stay the same for each person (`colorize_consistent.py`)
+
+The script above colours every third frame on its own, so a jacket can change colour inside a
+shot and again after a cut. `colorize_consistent.py` replaces that with reference frames and a
+memory network.
+
+| Step | What happens |
+|---|---|
+| 1. Inspect | Picture area, scene cuts, title cards (left black and white) |
+| 2. References | One frame per shot is the colour reference. The first is coloured by DDColor. Every later one is coloured from the references already made; DDColor fills in only the parts the film has not shown before (decided per patch with DINOv3 feature similarity) |
+| 3. Propagate | CMNET2 (ColorMNet with permanent memory) colours every frame of the shot from the reference and the frames before it |
+| 4. Recombine | Original full-resolution lightness plus predicted colour (Lab) |
+
+```
+git clone https://github.com/piddnad/DDColor
+git clone https://github.com/dan64/cmnet2        # then download its weights as its README says (DINOv3 set)
+pip install -r requirements.txt einops scikit-image transformers
+python colorize_consistent.py input.mp4 output.mp4 --report report.json
+python flicker.py report.json old=first_version.mp4 new=output.mp4
+```
+
+Needs an NVIDIA GPU. `shims/spatial_correlation_sampler.py` is a pure-PyTorch stand-in for the
+compiled correlation extension ColorMNet normally needs, so nothing has to be compiled.
+
+Measured on the same 7,469-frame clip: mean frame-to-frame change of the Lab colour channels
+after motion compensation fell from 0.71 (script above, original run) to 0.32, and mean chroma
+rose from 10.4 to 13.0. About 15 minutes on one workstation GPU.
+
+Honest notes: colours are still guesses; later shots borrow from earlier ones, so the clip
+leans towards the palette of the opening shot (`--match-lo 0.62 --match-hi 0.80` gives fresher
+backgrounds but less steady clothing); checked on sample frames of one clip.
+
+Licences: ColorMNet / CMNET2 weights are CC BY-NC-SA 4.0 (non-commercial). DINOv3 has its own
+licence from Meta. Credits: Yang et al., "ColorMNet" (ECCV 2024), https://github.com/yyang181/colormnet ;
+CMNET2, https://github.com/dan64/cmnet2 .
